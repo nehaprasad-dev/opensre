@@ -37,8 +37,8 @@ You'll be prompted for:
 
 - **Twilio Account SID** (starts with `AC...`)
 - **Twilio Auth Token**
-- **Twilio SMS From number** (E.164, e.g. `+14155551234`) — or leave blank
-  and provide a **Messaging Service SID** (starts with `MG...`)
+- **Twilio SMS From number** (E.164, e.g. `+14155551234`, 7–15 digits) — or leave blank
+  and provide a **Messaging Service SID** (must start with uppercase `MG...`)
 - optional **default recipient**
 
 ### Via environment variables
@@ -73,8 +73,12 @@ A passing verification confirms:
 - The Twilio account credentials authenticate against the Twilio Account API.
 - The SMS channel is enabled and has a usable sender (`from_number` or
   `messaging_service_sid`).
+- `sms.default_to` is set so automatic end-of-investigation delivery can run.
 
-See [Demo for PRs (terminal)](#demo-for-prs-terminal) for the exact CLI table layout and a live Twilio check.
+Phone number shape and `MG` Messaging Service prefix are checked when config is
+loaded (wizard, env, YAML), not during verify. Verify does not send SMS.
+
+See [Demo for PRs (terminal)](#demo-for-prs-terminal) for CLI output and an optional live check.
 
 If the account authenticates but the SMS channel has no sender,
 verification returns `failed` with a message telling you to set a
@@ -93,16 +97,18 @@ opensre integrations verify twilio
 
 3. Attach a **screenshot or copy-paste** of the table output to the PR. Redact the auth token; shortening the Account SID in the screenshot is fine as long as the `passed` / `failed` line is visible.
 
+**Checks you can show in a short screen recording (same session):** invalid `TWILIO_SMS_FROM` (catalog/env omits `twilio`); `opensre integrations verify twilio` **failed** with `default_to` unset; add `TWILIO_SMS_DEFAULT_TO` and re-run verify **passed**; optional: `OPENRE_TEST_TWILIO_VERIFY_LIVE=1` pytest line from below.
+
 Example shape (detail text comes from your Twilio account name):
 
 ```text
 
   SERVICE    SOURCE       STATUS      DETAIL
-  twilio     local env   passed      Connected to Twilio account My Workspace; SMS channel ready.
+  twilio     local env   passed      Connected to Twilio account My Workspace; SMS sender and default_to are set for auto-delivery. No test SMS was sent.
 
 ```
 
-**Optional live check in CI / locally:** with the same env vars set:
+**Optional live check in CI / locally:** set `TWILIO_SMS_DEFAULT_TO` as well (verify requires it for auto-delivery readiness), then:
 
 ```bash
 OPENRE_TEST_TWILIO_VERIFY_LIVE=1 uv run python -m pytest tests/integrations/test_twilio.py::test_verify_twilio_live_against_twilio_account_api -q
@@ -154,12 +160,13 @@ via SMS and returns the Twilio Message SID for traceability.
 | `Missing auth_token` | `TWILIO_AUTH_TOKEN` is unset. |
 | `Twilio API check failed: 401` | The SID/token pair is invalid. |
 | `SMS channel is not ready` | No SMS sender — set `TWILIO_SMS_FROM` or `TWILIO_SMS_MESSAGING_SERVICE_SID`. |
+| `default_to` / `automatic delivery` | No default recipient — set `TWILIO_SMS_DEFAULT_TO` for auto-delivery; `twilio_notify` can still use explicit `to`. |
 
 ### SMS never arrives but verify passes
 
 - Confirm `TWILIO_SMS_FROM` (or the Messaging Service SID) is provisioned
   for the destination country.
-- Confirm the recipient is in E.164 format (`+14155550000`).
+- Confirm the recipient is in E.164 (`+14155550000`, 7–15 digits); invalid values fail at config load.
 - For trial accounts: the recipient must be a verified caller ID.
 - Inspect `Messages` in the Twilio Console for an error code; common
   failures (`30007`, `21610`, etc.) are documented at
