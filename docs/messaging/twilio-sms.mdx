@@ -74,15 +74,41 @@ A passing verification confirms:
 - The SMS channel is enabled and has a usable sender (`from_number` or
   `messaging_service_sid`).
 
-Sample passing output:
-
-```
-twilio: passed — Connected to Twilio account My Company; SMS channel ready.
-```
+See [Demo for PRs (terminal)](#demo-for-prs-terminal) for the exact CLI table layout and a live Twilio check.
 
 If the account authenticates but the SMS channel has no sender,
 verification returns `failed` with a message telling you to set a
 `from_number` or `messaging_service_sid`.
+
+### Demo for PRs (terminal)
+
+Verification calls Twilio’s **Account REST API** only (`GET .../Accounts/{Sid}.json`). It does **not** send an SMS, so there is no per-message charge for this check.
+
+1. Set real values in `.env` (or export in the shell): `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, and either `TWILIO_SMS_FROM` or `TWILIO_SMS_MESSAGING_SERVICE_SID` (see [Step 1](#step-1-configure-the-integration)).
+2. Run:
+
+```bash
+opensre integrations verify twilio
+```
+
+3. Attach a **screenshot or copy-paste** of the table output to the PR. Redact the auth token; shortening the Account SID in the screenshot is fine as long as the `passed` / `failed` line is visible.
+
+Example shape (detail text comes from your Twilio account name):
+
+```text
+
+  SERVICE    SOURCE       STATUS      DETAIL
+  twilio     local env   passed      Connected to Twilio account My Workspace; SMS channel ready.
+
+```
+
+**Optional live check in CI / locally:** with the same env vars set:
+
+```bash
+OPENRE_TEST_TWILIO_VERIFY_LIVE=1 uv run python -m pytest tests/integrations/test_twilio.py::test_verify_twilio_live_against_twilio_account_api -q
+```
+
+That test is skipped unless `OPENRE_TEST_TWILIO_VERIFY_LIVE` is truthy; it still performs only the account GET used by verify (no test SMS).
 
 ---
 

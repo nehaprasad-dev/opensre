@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 from typing import Any
 
 import pytest
@@ -161,6 +162,47 @@ def test_verify_failed_when_api_errors(monkeypatch: pytest.MonkeyPatch) -> None:
 
     assert result["status"] == "failed"
     assert "Connection timeout" in result["detail"]
+
+
+def _twilio_live_verify_enabled() -> bool:
+    """Opt-in live Twilio Account API check (same HTTP call as verify; no SMS send)."""
+    if os.getenv("OPENRE_TEST_TWILIO_VERIFY_LIVE", "").strip().lower() not in (
+        "1",
+        "true",
+        "yes",
+    ):
+        return False
+    sid = os.getenv("TWILIO_ACCOUNT_SID", "").strip()
+    token = os.getenv("TWILIO_AUTH_TOKEN", "").strip()
+    sms_from = os.getenv("TWILIO_SMS_FROM", "").strip()
+    messaging_service_sid = os.getenv("TWILIO_SMS_MESSAGING_SERVICE_SID", "").strip()
+    return bool(sid.startswith("AC") and token and (sms_from or messaging_service_sid))
+
+
+@pytest.mark.integration
+@pytest.mark.skipif(
+    not _twilio_live_verify_enabled(),
+    reason=(
+        "Set OPENRE_TEST_TWILIO_VERIFY_LIVE=1 plus TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN, "
+        "and TWILIO_SMS_FROM or TWILIO_SMS_MESSAGING_SERVICE_SID (see docs/messaging/twilio-sms)."
+    ),
+)
+def test_verify_twilio_live_against_twilio_account_api() -> None:
+    sms_from = os.getenv("TWILIO_SMS_FROM", "").strip()
+    messaging_service_sid = os.getenv("TWILIO_SMS_MESSAGING_SERVICE_SID", "").strip()
+    default_to = os.getenv("TWILIO_SMS_DEFAULT_TO", "").strip() or None
+    cfg: dict[str, Any] = {
+        "account_sid": os.environ["TWILIO_ACCOUNT_SID"].strip(),
+        "auth_token": os.environ["TWILIO_AUTH_TOKEN"].strip(),
+        "sms": {
+            "enabled": True,
+            "from_number": sms_from,
+            "messaging_service_sid": messaging_service_sid,
+            "default_to": default_to,
+        },
+    }
+    result = _verify_twilio("live-env", cfg)
+    assert result["status"] == "passed", result
 
 
 # ---- Catalog env-bootstrap ----------------------------------------------------
